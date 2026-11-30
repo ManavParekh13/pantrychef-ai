@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String          @id @default(uuid())
+  name         String
+  email        String          @unique
+  passwordHash String
+  avatarUrl    String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  preferences  UserPreference?
+  pantryItems  PantryItem[]
+  favorites    Favorite[]
+  mealPlans    MealPlan[]
+  groceryItems GroceryItem[]
+  cookLogs     CookLog[]
+  recommendations RecommendationLog[]
+
+  @@map("users")
+}
+
+model UserPreference {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dietaryPreferences   String   // Stored as JSON string or comma-separated: Vegetarian, Vegan, Jain, Gluten-Free, Dairy-Free, High Protein, Low Carb, No Added Sugar
+  allergies            String   // Stored as JSON string or comma-separated: Peanuts, Shellfish, Lactose, etc.
+  cuisinePreferences   String   // Stored as JSON string or comma-separated: Indian, Italian, Mexican, Chinese, Thai, Mediterranean
+  skillLevel           String   @default("Beginner") // Beginner, Intermediate, Advanced
+  budget               String   @default("Medium") // Low, Medium, Flexible
+  defaultServings      Int      @default(2)
+  preferredCookingTime Int      @default(30) // in minutes
+  spicePreference      String   @default("Medium") // Mild, Medium, Spicy
+  macroFocus           String?  // Balanced, High Protein, Low Carb, Low Calorie
+  updatedAt            DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+model PantryItem {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredientName String
+  quantity       Float
+  unit           String   // g, kg, ml, l, pcs, tbsp, tsp, cups
+  category       String   // Vegetables, Fruits, Dairy, Grains, Pulses, Spices, Meat, Pantry Staples, Frozen, Other
+  expiryDate     DateTime
+  brand          String?
+  notes          String?
+  status         String   @default("Fresh") // Fresh, Expiring Soon, Expired
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("pantry_items")
+}
+
+model Recipe {
+  id            String    @id @default(uuid())
+  title         String
+  description   String
+  cuisine       String
+  difficulty    String    // Beginner, Intermediate, Advanced
+  prepTime      Int       // in minutes
+  cookTime      Int       // in minutes
+  servings      Int       @default(2)
+  estimatedCost Float     // estimated cost in local currency (e.g. ₹120)
+  calories      Int
+  imageUrl      String
+  nutrition     String    // JSON string: { protein, carbs, fat, fiber, sugar, sodium }
+  ingredients   String    // JSON string array of { name, quantity, unit, category, optional }
+  instructions  String    // JSON string array of { step, instruction, timerSeconds, tip }
+  substitutions String    // JSON string array of { original, replacement, ratio, tasteImpact, textureImpact, dietaryFit }
+  tags          String    // Comma-separated: High Protein, Quick, Under 30m, Vegetarian, Gluten-Free
+  createdAt     DateTime  @default(now())
+
+  favorites     Favorite[]
+  mealPlans     MealPlan[]
+  cookLogs      CookLog[]
+
+  @@map("recipes")
+}
+
+model CookLog {
+  id                   String   @id @default(uuid())
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipeId             String
+  recipe               Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredientsUsed      String   // JSON string of used ingredients
+  wasteAvoidedEstimate Float    @default(40.0) // estimated currency value saved (e.g. ₹40)
+  itemsSavedCount      Int      @default(1)
+  cookedAt             DateTime @default(now())
+
+  @@map("cook_logs")
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipeId  String
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, recipeId])
+  @@map("favorites")
+}
+
+model MealPlan {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime
+  mealType  String   // Breakfast, Lunch, Dinner, Snack
+  recipeId  String
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@map("meal_plans")
+}
+
+model GroceryItem {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ingredientName String
+  quantity       Float
+  unit           String
+  category       String   // Vegetables, Fruits, Dairy, Grains, Pulses, Spices, Meat, Pantry Staples, Frozen, Other
+  completed      Boolean  @default(false)
+  estimatedPrice Float?   // in ₹
+  recipeSource   String?  // e.g. "Paneer Tikka"
+  createdAt      DateTime @default(now())
+
+  @@map("grocery_items")
+}
+
+model RecommendationLog {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipeId     String
+  score        Float
+  tier         String   // HIGH_MATCH, PARTIAL_MATCH, CREATIVE_FALLBACK
+  matchReasons String   // JSON string array of explainability points
+  createdAt    DateTime @default(now())
+
+  @@map("recommendation_logs")
+}
