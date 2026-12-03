@@ -58,6 +58,8 @@ What is real today, and what is not, so you know exactly what you are looking at
 | AI recipe generation | ✅ real (with key) | Google Gemini (`gemini-3.8-flash` by default), 20 s timeout, JSON output validated with zod and by the allergen/diet safety checker. On any failure it falls back to a rule-based template, and the UI labels that recipe **"Fallback: rule-based"** |
 | Pantry image scan | ✅ real (with key) | Photo (JPEG/PNG/WebP, ≤ 4 MB, type checked from file bytes) goes to Gemini vision; detected items come back with a confidence score and the user ticks which ones to add. Without a key the endpoint returns 503: it never invents results |
 | YouTube tutorials | 🟡 partial | Live search with `YOUTUBE_API_KEY`; otherwise a curated fallback list |
+| Production hardening | ✅ real | `/api/health` + `/health` do a DB round trip (503 if down); CORS allows only `FRONTEND_URL`; `JWT_SECRET` is required in production; no auth-bypass header; per-IP rate limits on auth, scan and generation |
+| Deployment | 🟡 ready, not live yet | Vercel (API functions + frontend) + Neon, steps in [DEPLOYMENT.md](DEPLOYMENT.md). The live link goes here after the first deploy |
 | Redis | ❌ not built | Nothing needed it, so it was removed from `docker-compose.yml` |
 | Tests | ✅ real | `node:test` + supertest (76 tests). Gemini is mocked at its single boundary (`geminiClient.generateJson`), so CI makes no network calls. CI runs the suite against the memory store and a Postgres service container |
 | OpenAI provider | ❌ removed | It was never wired with a full schema; Gemini is the only model provider |
