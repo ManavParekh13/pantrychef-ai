@@ -1,6 +1,8 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { repo, pickPantryUpdate } from '../repositories';
+import { visionService, ALLOWED_IMAGE_TYPES, VisionNotConfiguredError, VisionFailedError } from '../ai/visionService';
+import { geminiClient } from '../ai/geminiClient';
 
 export const getPantry = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -121,23 +123,45 @@ export const deletePantryItem = async (req: AuthenticatedRequest, res: Response)
   }
 };
 
-export const scanImage = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    // Simulated AI Fridge & Grocery Vision Scanner
-    const detectedIngredients = [
-      { name: 'Tomatoes', quantity: 3, unit: 'pcs', category: 'Vegetables', confidence: 0.96, expiryDays: 3 },
-      { name: 'Cucumber', quantity: 2, unit: 'pcs', category: 'Vegetables', confidence: 0.92, expiryDays: 5 },
-      { name: 'Greek Yogurt', quantity: 400, unit: 'g', category: 'Dairy', confidence: 0.89, expiryDays: 4 },
-      { name: 'Coriander (Cilantro)', quantity: 1, unit: 'bunch', category: 'Vegetables', confidence: 0.94, expiryDays: 2 },
-      { name: 'Green Bell Pepper', quantity: 2, unit: 'pcs', category: 'Vegetables', confidence: 0.91, expiryDays: 6 }
-    ];
+/** Detects the real image type from its first bytes instead of trusting the upload's header. */
+export const sniffImageType = (buf: Buffer): string | null => {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+};
 
+/**
+ * Sends the uploaded photo to the vision model and returns what it detected.
+ * Nothing is added to the pantry here: the client shows the list and the user
+ * confirms which items to add.
+ */
+export const scanImage = async (req: AuthenticatedRequest, res: Response) => {
+  const file = (req as AuthenticatedRequest & { file?: Express.Multer.File }).file;
+  if (!file) {
+    return res.status(400).json({ error: 'Attach a photo in the "image" field.' });
+  }
+  const mimeType = sniffImageType(file.buffer);
+  if (!mimeType || !(ALLOWED_IMAGE_TYPES as readonly string[]).includes(mimeType)) {
+    return res.status(415).json({ error: 'Only JPEG, PNG or WebP images are supported.' });
+  }
+
+  try {
+    const detectedIngredients = await visionService.detectIngredients(file.buffer, mimeType);
     return res.json({
-      message: 'Vision AI scanned image successfully.',
+      message: detectedIngredients.length ? 'Review the detected items before adding them.' : 'No food items were recognised in this photo.',
+      model: geminiClient.model(),
       detectedCount: detectedIngredients.length,
       detectedIngredients
     });
-  } catch (err: any) {
+  } catch (err) {
+    if (err instanceof VisionNotConfiguredError) {
+      return res.status(503).json({ error: err.message, code: 'VISION_NOT_CONFIGURED' });
+    }
+    if (err instanceof VisionFailedError) {
+      console.warn(`[scan] ${err.message}`);
+      return res.status(502).json({ error: 'The image could not be analysed right now. Please try again.', code: 'VISION_FAILED' });
+    }
     return res.status(500).json({ error: 'Image analysis failed.' });
   }
 };
