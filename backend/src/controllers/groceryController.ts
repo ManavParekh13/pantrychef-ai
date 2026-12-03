@@ -1,11 +1,11 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { dataStore } from '../services/dataStore';
+import { repo, pickGroceryUpdate } from '../repositories';
 
 export const getGrocery = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
-    const items = dataStore.getGrocery(userId);
+    const userId = req.user!.userId;
+    const items = await repo.getGrocery(userId);
 
     // Group items by category
     const categorized: Record<string, typeof items> = {};
@@ -38,15 +38,15 @@ export const getGrocery = async (req: AuthenticatedRequest, res: Response) => {
 
 export const addGroceryItem = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { ingredientName, quantity, unit, category, estimatedPrice, recipeSource } = req.body;
 
-    if (!ingredientName) {
+    if (typeof ingredientName !== 'string' || !ingredientName.trim()) {
       return res.status(400).json({ error: 'Ingredient name is required.' });
     }
 
-    const newItem = dataStore.addGroceryItem(userId, {
-      ingredientName,
+    const newItem = await repo.addGroceryItem(userId, {
+      ingredientName: ingredientName.trim(),
       quantity: Number(quantity) || 1,
       unit: unit || 'unit',
       category: category || 'Other',
@@ -65,10 +65,10 @@ export const addGroceryItem = async (req: AuthenticatedRequest, res: Response) =
 
 export const updateGroceryItem = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { id } = req.params;
 
-    const updated = dataStore.updateGroceryItem(userId, id, req.body);
+    const updated = await repo.updateGroceryItem(userId, id, pickGroceryUpdate(req.body));
     if (!updated) {
       return res.status(404).json({ error: 'Grocery item not found.' });
     }
@@ -84,10 +84,10 @@ export const updateGroceryItem = async (req: AuthenticatedRequest, res: Response
 
 export const deleteGroceryItem = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { id } = req.params;
 
-    const success = dataStore.deleteGroceryItem(userId, id);
+    const success = await repo.deleteGroceryItem(userId, id);
     if (!success) {
       return res.status(404).json({ error: 'Grocery item not found.' });
     }
@@ -100,16 +100,16 @@ export const deleteGroceryItem = async (req: AuthenticatedRequest, res: Response
 
 export const importFromRecipe = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { recipeId, missingIngredients } = req.body;
 
-    const recipe = dataStore.getRecipeById(recipeId);
+    const recipe = await repo.getRecipeById(recipeId);
     const recipeTitle = recipe?.title || 'Selected Recipe';
 
     const added: any[] = [];
     if (Array.isArray(missingIngredients)) {
-      missingIngredients.forEach(ingName => {
-        const item = dataStore.addGroceryItem(userId, {
+      for (const ingName of missingIngredients.filter((n: unknown) => typeof n === 'string' && n.trim())) {
+        const item = await repo.addGroceryItem(userId, {
           ingredientName: ingName,
           quantity: 1,
           unit: 'unit',
@@ -118,7 +118,7 @@ export const importFromRecipe = async (req: AuthenticatedRequest, res: Response)
           recipeSource: recipeTitle
         });
         added.push(item);
-      });
+      }
     }
 
     return res.status(201).json({
@@ -132,8 +132,8 @@ export const importFromRecipe = async (req: AuthenticatedRequest, res: Response)
 
 export const optimizeGroceryList = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
-    const items = dataStore.getGrocery(userId);
+    const userId = req.user!.userId;
+    const items = await repo.getGrocery(userId);
 
     // Consolidate duplicate ingredients by name
     const itemMap = new Map<string, typeof items[0]>();

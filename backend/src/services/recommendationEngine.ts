@@ -1,4 +1,4 @@
-import { dataStore } from './dataStore';
+import { repo } from '../repositories';
 import { RecipeModel, RecommendationResult, CookingRequirements, DietaryPreferences, RecommendationTier, PantryItemRecord } from '../types';
 import { ingredientNamesMatch, mentionsAllergen } from './ingredientMatcher';
 
@@ -191,47 +191,36 @@ export class RecommendationEngine {
   }
 
   /**
-   * Run recommendation engine across all recipes for a given user
+   * Rank every recipe visible to the user. Allergen hits (score 0) are dropped.
    */
-  public static getRecommendations(userId: string, requirements: CookingRequirements = {}): {
+  public static async getRecommendations(userId: string, requirements: CookingRequirements = {}): Promise<{
     highMatches: RecommendationResult[];
     partialMatches: RecommendationResult[];
     creativeFallbacks: RecommendationResult[];
     allRecommendations: RecommendationResult[];
-  } {
-    const allRecipes = dataStore.getAllRecipes();
-    const pantryItems = dataStore.getPantry(userId);
-    const preferences = dataStore.getPreferences(userId);
+  }> {
+    const [allRecipes, pantryItems, preferences, favoriteIds] = await Promise.all([
+      repo.getRecipes(userId),
+      repo.getPantry(userId),
+      repo.getPreferences(userId),
+      repo.getFavoriteIds(userId)
+    ]);
 
-    // Filter by user selected ingredients if explicitly provided
-    let effectivePantry = pantryItems;
-    if (requirements.selectedPantryItemIds && requirements.selectedPantryItemIds.length > 0) {
-      effectivePantry = pantryItems.filter(p => requirements.selectedPantryItemIds!.includes(p.id));
-    }
+    // Restrict to the pantry items the user selected, if any
+    const selected = requirements.selectedPantryItemIds;
+    const effectivePantry = selected && selected.length > 0
+      ? pantryItems.filter(p => selected.includes(p.id))
+      : pantryItems;
 
-    const results: RecommendationResult[] = [];
-
-    for (const recipe of allRecipes) {
-      const isFav = dataStore.isFavorite(userId, recipe.id);
-      const scoreResult = this.scoreRecipe(recipe, effectivePantry, requirements, preferences, isFav);
-      
-      // If hard allergy exclusion triggered, skip recipe completely
-      if (scoreResult.score > 0) {
-        results.push(scoreResult);
-      }
-    }
-
-    // Sort by highest score first
-    results.sort((a, b) => b.score - a.score);
-
-    const highMatches = results.filter(r => r.tier === 'HIGH_MATCH');
-    const partialMatches = results.filter(r => r.tier === 'PARTIAL_MATCH');
-    const creativeFallbacks = results.filter(r => r.tier === 'CREATIVE_FALLBACK');
+    const results = allRecipes
+      .map(recipe => this.scoreRecipe(recipe, effectivePantry, requirements, preferences, favoriteIds.has(recipe.id)))
+      .filter(r => r.score > 0)
+      .sort((a, b) => b.score - a.score);
 
     return {
-      highMatches,
-      partialMatches,
-      creativeFallbacks,
+      highMatches: results.filter(r => r.tier === 'HIGH_MATCH'),
+      partialMatches: results.filter(r => r.tier === 'PARTIAL_MATCH'),
+      creativeFallbacks: results.filter(r => r.tier === 'CREATIVE_FALLBACK'),
       allRecommendations: results
     };
   }

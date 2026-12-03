@@ -1,13 +1,13 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { dataStore } from '../services/dataStore';
+import { repo, pickPantryUpdate } from '../repositories';
 
 export const getPantry = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { search, category, status } = req.query;
 
-    let items = dataStore.getPantry(userId);
+    let items = await repo.getPantry(userId);
 
     if (search && typeof search === 'string') {
       const q = search.toLowerCase();
@@ -54,24 +54,27 @@ export const getPantry = async (req: AuthenticatedRequest, res: Response) => {
 
 export const addPantryItem = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { ingredientName, quantity, unit, category, expiryDate, brand, notes } = req.body;
 
-    if (!ingredientName || !quantity || !unit) {
-      return res.status(400).json({ error: 'Ingredient name, quantity, and unit are required.' });
+    const qty = Number(quantity);
+    if (typeof ingredientName !== 'string' || !ingredientName.trim() || !Number.isFinite(qty) || qty <= 0 || !unit) {
+      return res.status(400).json({ error: 'Ingredient name, a positive quantity, and unit are required.' });
     }
 
     const effectiveExpiry = expiryDate ? new Date(expiryDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    if (isNaN(effectiveExpiry.getTime())) {
+      return res.status(400).json({ error: 'expiryDate must be a valid date.' });
+    }
 
-    const newItem = dataStore.addPantryItem(userId, {
-      ingredientName,
-      quantity: Number(quantity),
-      unit,
+    const newItem = await repo.addPantryItem(userId, {
+      ingredientName: ingredientName.trim(),
+      quantity: qty,
+      unit: String(unit),
       category: category || 'Other',
       expiryDate: effectiveExpiry,
       brand: brand || '',
-      notes: notes || '',
-      status: 'Fresh'
+      notes: notes || ''
     });
 
     return res.status(201).json({
@@ -85,10 +88,10 @@ export const addPantryItem = async (req: AuthenticatedRequest, res: Response) =>
 
 export const updatePantryItem = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { id } = req.params;
 
-    const updated = dataStore.updatePantryItem(userId, id, req.body);
+    const updated = await repo.updatePantryItem(userId, id, pickPantryUpdate(req.body));
     if (!updated) {
       return res.status(404).json({ error: 'Pantry item not found.' });
     }
@@ -104,10 +107,10 @@ export const updatePantryItem = async (req: AuthenticatedRequest, res: Response)
 
 export const deletePantryItem = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const { id } = req.params;
 
-    const success = dataStore.deletePantryItem(userId, id);
+    const success = await repo.deletePantryItem(userId, id);
     if (!success) {
       return res.status(404).json({ error: 'Pantry item not found.' });
     }

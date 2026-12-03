@@ -5,7 +5,7 @@ import { authenticateJWT, optionalAuth } from '../middleware/auth';
 const router = Router();
 
 router.get('/', optionalAuth, getAllRecipes);
-router.post('/generate', optionalAuth, generateAIRecipe);
+router.post('/generate', authenticateJWT, generateAIRecipe);
 router.get('/:id', optionalAuth, getRecipeById);
 
 export default router;

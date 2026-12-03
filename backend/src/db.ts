@@ -1,21 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 
-let prisma: PrismaClient;
+// One client per process (tsx watch re-imports modules in development).
+const globalWithPrisma = globalThis as typeof globalThis & { prisma?: PrismaClient };
 
-// Standardize on PostgreSQL via Prisma
-if (process.env.NODE_ENV === 'production') {
-  prisma = new PrismaClient();
-} else {
-  // Prevent multiple instances in development
-  const globalWithPrisma = global as typeof globalThis & {
-    prisma?: PrismaClient;
-  };
-  if (!globalWithPrisma.prisma) {
-    globalWithPrisma.prisma = new PrismaClient({
-      log: ['error', 'warn'],
-    });
-  }
-  prisma = globalWithPrisma.prisma;
-}
+export const prisma: PrismaClient =
+  globalWithPrisma.prisma ??
+  new PrismaClient({ log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'] });
 
-export { prisma };
+if (process.env.NODE_ENV !== 'production') globalWithPrisma.prisma = prisma;

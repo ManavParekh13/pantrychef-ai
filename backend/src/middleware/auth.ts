@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { UserTokenPayload } from '../types';
-import { DEFAULT_USER } from '../services/dataStore';
+import { DEFAULT_USER } from '../repositories/seedData';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'pantrychef_super_secure_jwt_secret_key_2026';
 
@@ -33,21 +33,15 @@ export const authenticateJWT = (req: AuthenticatedRequest, res: Response, next: 
   return res.status(401).json({ error: 'Authentication required. Please login.' });
 };
 
-// Optional auth that falls back to demo user if not logged in
-export const optionalAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+// Optional auth: attaches the user when a valid token is sent, otherwise continues anonymously.
+export const optionalAuth = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
-
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.substring(7);
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as UserTokenPayload;
-      req.user = decoded;
-      return next();
-    } catch (err) {
-      // Continue with default demo user
+      req.user = jwt.verify(authHeader.substring(7), JWT_SECRET) as UserTokenPayload;
+    } catch {
+      // invalid token: treat as anonymous
     }
   }
-
-  req.user = { userId: DEFAULT_USER.id, email: DEFAULT_USER.email };
   return next();
 };

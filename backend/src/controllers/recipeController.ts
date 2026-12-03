@@ -1,16 +1,18 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
-import { dataStore } from '../services/dataStore';
+import { repo } from '../repositories';
+import { DEFAULT_PREFERENCES } from '../repositories/seedData';
 import { aiService } from '../ai/aiService';
 import { youtubeService } from '../services/youtubeService';
 import { RecommendationEngine } from '../services/recommendationEngine';
 
 export const getAllRecipes = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user?.userId;
     const { search, cuisine, difficulty, maxTime } = req.query;
 
-    let recipes = dataStore.getAllRecipes();
+    let recipes = await repo.getRecipes(userId);
+    const favoriteIds = userId ? await repo.getFavoriteIds(userId) : new Set<string>();
 
     if (search && typeof search === 'string') {
       const q = search.toLowerCase();
@@ -36,7 +38,7 @@ export const getAllRecipes = async (req: AuthenticatedRequest, res: Response) =>
     // Attach favorites flag
     const mapped = recipes.map(r => ({
       ...r,
-      isFavorite: dataStore.isFavorite(userId, r.id)
+      isFavorite: favoriteIds.has(r.id)
     }));
 
     return res.json({ recipes: mapped, count: mapped.length });
@@ -47,18 +49,19 @@ export const getAllRecipes = async (req: AuthenticatedRequest, res: Response) =>
 
 export const getRecipeById = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user?.userId;
     const { id } = req.params;
     const requestedServings = req.query.servings ? Number(req.query.servings) : undefined;
 
-    const recipe = dataStore.getRecipeById(id);
-    if (!recipe) {
+    const recipe = await repo.getRecipeById(id);
+    if (!recipe || (recipe.ownerId && recipe.ownerId !== userId)) {
       return res.status(404).json({ error: 'Recipe not found.' });
     }
 
-    const pantryItems = dataStore.getPantry(userId);
-    const preferences = dataStore.getPreferences(userId);
-    const isFav = dataStore.isFavorite(userId, recipe.id);
+    const [pantryItems, preferences, favoriteIds] = userId
+      ? await Promise.all([repo.getPantry(userId), repo.getPreferences(userId), repo.getFavoriteIds(userId)])
+      : [[], DEFAULT_PREFERENCES, new Set<string>()];
+    const isFav = favoriteIds.has(recipe.id);
 
     // Calculate live 10-factor score
     const scoreResult = RecommendationEngine.scoreRecipe(recipe, pantryItems, {}, preferences, isFav);
@@ -107,9 +110,9 @@ export const getRecipeById = async (req: AuthenticatedRequest, res: Response) =>
 
 export const generateAIRecipe = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const requirements = req.body || {};
-    const preferences = dataStore.getPreferences(userId);
+    const preferences = await repo.getPreferences(userId);
 
     const result = await aiService.generateRecipe(
       requirements,
@@ -118,7 +121,7 @@ export const generateAIRecipe = async (req: AuthenticatedRequest, res: Response)
     );
 
     // Save recipe to repository
-    dataStore.addRecipe(result.recipe);
+    await repo.addRecipe(result.recipe, userId);
 
     return res.status(201).json({
       message: 'AI recipe synthesized successfully.',

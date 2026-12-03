@@ -1,13 +1,11 @@
-import { prisma } from '../db';
-import { RecipeModel, DietaryPreferences, KitchenImpactMetrics } from '../types';
-import bcrypt from 'bcryptjs';
+import { RecipeModel, DietaryPreferences } from '../types';
 
-// Seed demo data structures for immediate resilience
+// Demo seed data shared by the in-memory store and the Postgres seed script.
+// The demo user's password is never stored here: see DEMO_USER_PASSWORD.
 export const DEFAULT_USER = {
   id: 'usr_manav_demo_101',
   name: 'Manav',
   email: 'manav@pantrychef.ai',
-  passwordHash: bcrypt.hashSync('password123', 10),
   avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80',
   createdAt: new Date(),
   updatedAt: new Date()
@@ -32,7 +30,10 @@ const addDays = (d: Date, days: number) => {
   return result;
 };
 
-export const DEFAULT_PANTRY = [
+export const DEFAULT_PANTRY: Array<{
+  id: string; userId: string; ingredientName: string; quantity: number; unit: string; category: string;
+  expiryDate: Date; brand: string; notes: string; status: string; createdAt: Date; updatedAt: Date;
+}> = [
   {
     id: 'pnt_1',
     userId: DEFAULT_USER.id,
@@ -707,316 +708,28 @@ export const DEFAULT_RECIPES: RecipeModel[] = [
   }
 ];
 
-// In-Memory state for instant live updates and offline dev support
-class LocalDataStore {
-  private users = [DEFAULT_USER];
-  private preferences = new Map<string, DietaryPreferences>([[DEFAULT_USER.id, DEFAULT_PREFERENCES]]);
-  private pantry = [...DEFAULT_PANTRY];
-  private recipes = [...DEFAULT_RECIPES];
-  private favorites = new Set<string>([`${DEFAULT_USER.id}_rec_paneer_tikka`]);
-  private grocery = [
-    {
-      id: 'groc_1',
-      userId: DEFAULT_USER.id,
-      ingredientName: 'Soy Sauce',
-      quantity: 1,
-      unit: 'bottle',
-      category: 'Pantry Staples',
-      completed: false,
-      estimatedPrice: 65,
-      recipeSource: 'Vegetable Fried Rice',
-      createdAt: now
-    },
-    {
-      id: 'groc_2',
-      userId: DEFAULT_USER.id,
-      ingredientName: 'Lemon',
-      quantity: 2,
-      unit: 'pcs',
-      category: 'Vegetables',
-      completed: true,
-      estimatedPrice: 15,
-      recipeSource: 'Paneer Tikka',
-      createdAt: now
-    }
-  ];
-  private mealPlans = [
-    {
-      id: 'mp_1',
-      userId: DEFAULT_USER.id,
-      date: new Date(),
-      mealType: 'Dinner',
-      recipeId: 'rec_paneer_tikka',
-      notes: 'High protein dinner using expiring paneer',
-      createdAt: now
-    },
-    {
-      id: 'mp_2',
-      userId: DEFAULT_USER.id,
-      date: addDays(new Date(), 1),
-      mealType: 'Lunch',
-      recipeId: 'rec_veg_pulao',
-      notes: 'Quick one-pot meal',
-      createdAt: now
-    }
-  ];
-  private cookLogs = [
-    {
-      id: 'cl_1',
-      userId: DEFAULT_USER.id,
-      recipeId: 'rec_paneer_bhurji',
-      ingredientsUsed: JSON.stringify(['Tomatoes', 'Paneer', 'Onion']),
-      wasteAvoidedEstimate: 95.0,
-      itemsSavedCount: 3,
-      cookedAt: addDays(now, -1)
-    },
-    {
-      id: 'cl_2',
-      userId: DEFAULT_USER.id,
-      recipeId: 'rec_aloo_capsicum',
-      ingredientsUsed: JSON.stringify(['Potato', 'Capsicum']),
-      wasteAvoidedEstimate: 45.0,
-      itemsSavedCount: 2,
-      cookedAt: addDays(now, -3)
-    }
-  ];
+/** Demo pantry with expiry dates re-based on `at`, so a fresh seed always has items expiring soon. */
+export const buildDemoPantry = (at: Date = new Date()) =>
+  DEFAULT_PANTRY.map(p => ({
+    ...p,
+    expiryDate: new Date(at.getTime() + (p.expiryDate.getTime() - now.getTime())),
+    createdAt: at,
+    updatedAt: at
+  }));
 
-  // User
-  getUserByEmail(email: string) {
-    return this.users.find(u => u.email.toLowerCase() === email.toLowerCase());
-  }
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-  getUserById(id: string) {
-    return this.users.find(u => u.id === id);
-  }
+export const buildDemoGrocery = (at: Date = new Date()) => [
+  { id: 'groc_1', userId: DEFAULT_USER.id, ingredientName: 'Soy Sauce', quantity: 1, unit: 'bottle', category: 'Pantry Staples', completed: false, estimatedPrice: 65, recipeSource: 'Vegetable Fried Rice', createdAt: at },
+  { id: 'groc_2', userId: DEFAULT_USER.id, ingredientName: 'Lemon', quantity: 2, unit: 'pcs', category: 'Vegetables', completed: true, estimatedPrice: 15, recipeSource: 'Paneer Tikka', createdAt: at }
+];
 
-  createUser(name: string, email: string, passwordHash: string) {
-    const newUser = {
-      id: `usr_${Date.now()}`,
-      name,
-      email,
-      passwordHash,
-      avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${name}`,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    };
-    this.users.push(newUser);
-    this.preferences.set(newUser.id, { ...DEFAULT_PREFERENCES });
-    return newUser;
-  }
+export const buildDemoMealPlans = (at: Date = new Date()) => [
+  { id: 'mp_1', userId: DEFAULT_USER.id, date: at, mealType: 'Dinner', recipeId: 'rec_paneer_tikka', notes: 'High protein dinner using expiring paneer', createdAt: at },
+  { id: 'mp_2', userId: DEFAULT_USER.id, date: new Date(at.getTime() + DAY_MS), mealType: 'Lunch', recipeId: 'rec_veg_pulao', notes: 'Quick one-pot meal', createdAt: at }
+];
 
-  // Preferences
-  getPreferences(userId: string): DietaryPreferences {
-    return this.preferences.get(userId) || { ...DEFAULT_PREFERENCES };
-  }
-
-  updatePreferences(userId: string, prefs: Partial<DietaryPreferences>): DietaryPreferences {
-    const current = this.getPreferences(userId);
-    const updated = { ...current, ...prefs };
-    this.preferences.set(userId, updated);
-    return updated;
-  }
-
-  // Pantry
-  getPantry(userId: string) {
-    return this.pantry.filter(p => p.userId === userId);
-  }
-
-  addPantryItem(userId: string, item: Omit<typeof DEFAULT_PANTRY[0], 'id' | 'userId' | 'createdAt' | 'updatedAt'>) {
-    const daysLeft = Math.ceil((new Date(item.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-    let status = 'Fresh';
-    if (daysLeft <= 0) status = 'Expired';
-    else if (daysLeft <= 3) status = 'Expiring Soon';
-
-    const newItem = {
-      ...item,
-      id: `pnt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      userId,
-      status,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    };
-    this.pantry.push(newItem);
-    return newItem;
-  }
-
-  updatePantryItem(userId: string, id: string, updates: Partial<typeof DEFAULT_PANTRY[0]>) {
-    const idx = this.pantry.findIndex(p => p.id === id && p.userId === userId);
-    if (idx === -1) return null;
-    
-    let status = this.pantry[idx].status;
-    if (updates.expiryDate) {
-      const daysLeft = Math.ceil((new Date(updates.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-      if (daysLeft <= 0) status = 'Expired';
-      else if (daysLeft <= 3) status = 'Expiring Soon';
-      else status = 'Fresh';
-    }
-
-    this.pantry[idx] = {
-      ...this.pantry[idx],
-      ...updates,
-      status,
-      updatedAt: new Date()
-    };
-    return this.pantry[idx];
-  }
-
-  deletePantryItem(userId: string, id: string) {
-    const idx = this.pantry.findIndex(p => p.id === id && p.userId === userId);
-    if (idx === -1) return false;
-    this.pantry.splice(idx, 1);
-    return true;
-  }
-
-  // Recipes
-  getAllRecipes(): RecipeModel[] {
-    return this.recipes;
-  }
-
-  getRecipeById(id: string): RecipeModel | undefined {
-    return this.recipes.find(r => r.id === id);
-  }
-
-  addRecipe(recipe: RecipeModel) {
-    this.recipes.push(recipe);
-    return recipe;
-  }
-
-  // Favorites
-  getFavorites(userId: string): RecipeModel[] {
-    const userFavKeys = Array.from(this.favorites).filter(k => k.startsWith(`${userId}_`));
-    const favRecipeIds = userFavKeys.map(k => k.replace(`${userId}_`, ''));
-    return this.recipes.filter(r => favRecipeIds.includes(r.id));
-  }
-
-  toggleFavorite(userId: string, recipeId: string): { isFavorite: boolean } {
-    const key = `${userId}_${recipeId}`;
-    if (this.favorites.has(key)) {
-      this.favorites.delete(key);
-      return { isFavorite: false };
-    } else {
-      this.favorites.add(key);
-      return { isFavorite: true };
-    }
-  }
-
-  isFavorite(userId: string, recipeId: string): boolean {
-    return this.favorites.has(`${userId}_${recipeId}`);
-  }
-
-  // Meal Plan
-  getMealPlans(userId: string) {
-    return this.mealPlans
-      .filter(mp => mp.userId === userId)
-      .map(mp => ({
-        ...mp,
-        recipe: this.getRecipeById(mp.recipeId)
-      }));
-  }
-
-  addMealPlan(userId: string, item: { date: Date; mealType: string; recipeId: string; notes?: string }) {
-    const newPlan = {
-      id: `mp_${Date.now()}`,
-      userId,
-      date: new Date(item.date),
-      mealType: item.mealType,
-      recipeId: item.recipeId,
-      notes: item.notes || '',
-      createdAt: new Date()
-    };
-    this.mealPlans.push(newPlan);
-    return { ...newPlan, recipe: this.getRecipeById(item.recipeId) };
-  }
-
-  deleteMealPlan(userId: string, id: string) {
-    const idx = this.mealPlans.findIndex(mp => mp.id === id && mp.userId === userId);
-    if (idx === -1) return false;
-    this.mealPlans.splice(idx, 1);
-    return true;
-  }
-
-  // Grocery
-  getGrocery(userId: string) {
-    return this.grocery.filter(g => g.userId === userId);
-  }
-
-  addGroceryItem(userId: string, item: { ingredientName: string; quantity: number; unit: string; category: string; estimatedPrice?: number; recipeSource?: string }) {
-    const newItem = {
-      id: `groc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      userId,
-      ingredientName: item.ingredientName,
-      quantity: item.quantity,
-      unit: item.unit,
-      category: item.category || 'Other',
-      completed: false,
-      estimatedPrice: item.estimatedPrice || 35,
-      recipeSource: item.recipeSource || 'Custom Item',
-      createdAt: new Date()
-    };
-    this.grocery.push(newItem);
-    return newItem;
-  }
-
-  updateGroceryItem(userId: string, id: string, updates: Partial<typeof this.grocery[0]>) {
-    const idx = this.grocery.findIndex(g => g.id === id && g.userId === userId);
-    if (idx === -1) return null;
-    this.grocery[idx] = { ...this.grocery[idx], ...updates };
-    return this.grocery[idx];
-  }
-
-  deleteGroceryItem(userId: string, id: string) {
-    const idx = this.grocery.findIndex(g => g.id === id && g.userId === userId);
-    if (idx === -1) return false;
-    this.grocery.splice(idx, 1);
-    return true;
-  }
-
-  // Sustainability & Cook Logs
-  logCookedRecipe(userId: string, recipeId: string, ingredientsUsed: string[]) {
-    const newLog = {
-      id: `cl_${Date.now()}`,
-      userId,
-      recipeId,
-      ingredientsUsed: JSON.stringify(ingredientsUsed),
-      wasteAvoidedEstimate: Math.max(30, ingredientsUsed.length * 25),
-      itemsSavedCount: ingredientsUsed.length,
-      cookedAt: new Date()
-    };
-    this.cookLogs.push(newLog);
-    return newLog;
-  }
-
-  getSustainabilityMetrics(userId: string): KitchenImpactMetrics {
-    const userLogs = this.cookLogs.filter(cl => cl.userId === userId);
-    const userPantry = this.getPantry(userId);
-
-    const expiringSoonItems = userPantry
-      .filter(p => {
-        const daysLeft = Math.ceil((new Date(p.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-        return daysLeft <= 3 && daysLeft >= 0;
-      })
-      .map(p => ({
-        id: p.id,
-        name: p.ingredientName,
-        daysLeft: Math.max(1, Math.ceil((new Date(p.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))),
-        category: p.category,
-        quantity: p.quantity,
-        unit: p.unit
-      }));
-
-    const totalSavedCount = userLogs.reduce((acc, l) => acc + (l.itemsSavedCount || 1), 0) + 7; // baseline demo
-    const totalWasteCost = userLogs.reduce((acc, l) => acc + (l.wasteAvoidedEstimate || 30), 0) + 340; // baseline demo in ₹
-    const recipesCount = userLogs.length + 5; // baseline demo
-
-    return {
-      totalIngredientsSaved: totalSavedCount,
-      totalWasteAvoidedCost: totalWasteCost,
-      recipesCookedCount: recipesCount,
-      co2SavedKg: parseFloat((totalSavedCount * 0.45).toFixed(1)),
-      expiringItemsCount: expiringSoonItems.length,
-      expiringSoonItems
-    };
-  }
-}
-
-export const dataStore = new LocalDataStore();
+export const buildDemoCookLogs = (at: Date = new Date()) => [
+  { id: 'cl_1', userId: DEFAULT_USER.id, recipeId: 'rec_paneer_bhurji', ingredientsUsed: ['Tomatoes', 'Paneer', 'Onion'], wasteAvoidedEstimate: 95, itemsSavedCount: 3, cookedAt: new Date(at.getTime() - DAY_MS) },
+  { id: 'cl_2', userId: DEFAULT_USER.id, recipeId: 'rec_aloo_capsicum', ingredientsUsed: ['Potato', 'Capsicum'], wasteAvoidedEstimate: 45, itemsSavedCount: 2, cookedAt: new Date(at.getTime() - 3 * DAY_MS) }
+];

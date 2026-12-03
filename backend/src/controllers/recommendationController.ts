@@ -2,20 +2,20 @@ import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { RecommendationEngine } from '../services/recommendationEngine';
 import { aiService } from '../ai/aiService';
-import { dataStore } from '../services/dataStore';
+import { repo } from '../repositories';
 
 export const getRecommendations = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const userId = req.user?.userId || 'usr_manav_demo_101';
+    const userId = req.user!.userId;
     const requirements = req.body || {};
 
-    const recommendations = RecommendationEngine.getRecommendations(userId, requirements);
+    const recommendations = await RecommendationEngine.getRecommendations(userId, requirements);
 
     // If no high matches exist, or if creative mode is requested, synthesize an AI recipe tailored to user's pantry
     if (recommendations.highMatches.length === 0 || requirements.forceCreativeAI) {
-      const pantryItems = dataStore.getPantry(userId);
+      const pantryItems = await repo.getPantry(userId);
       const availableNames = pantryItems.map(p => p.ingredientName);
-      const prefs = dataStore.getPreferences(userId);
+      const prefs = await repo.getPreferences(userId);
 
       const aiResponse = await aiService.generateRecipe(
         {
@@ -27,7 +27,7 @@ export const getRecommendations = async (req: AuthenticatedRequest, res: Respons
       );
 
       // Save generated recipe to local store
-      dataStore.addRecipe(aiResponse.recipe);
+      await repo.addRecipe(aiResponse.recipe, userId);
 
       const aiScored = RecommendationEngine.scoreRecipe(
         aiResponse.recipe,

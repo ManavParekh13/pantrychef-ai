@@ -1,90 +1,75 @@
-import { PrismaClient } from '@prisma/client';
+/**
+ * Seeds Postgres with the curated recipe catalogue and the demo account.
+ * Idempotent: recipes are upserted, and the demo account's pantry, grocery
+ * list, meal plan and cook log are reset so expiry dates are relative to now.
+ *
+ *   DATABASE_URL=... DEMO_USER_PASSWORD=... npm run seed
+ *
+ * DEMO_USER_PASSWORD is optional; without it the demo account keeps its
+ * current password (or gets a random one on first seed) and is reachable
+ * through the 1-click demo login only.
+ */
+import 'dotenv/config';
 import bcrypt from 'bcryptjs';
-import { DEFAULT_PANTRY, DEFAULT_RECIPES } from '../src/services/dataStore';
+import { randomBytes } from 'crypto';
+import { PrismaClient } from '@prisma/client';
+import {
+  DEFAULT_PREFERENCES, DEFAULT_RECIPES, DEFAULT_USER, buildDemoCookLogs, buildDemoGrocery,
+  buildDemoMealPlans, buildDemoPantry
+} from '../src/repositories/seedData';
+import { recipeToRow } from '../src/repositories/prismaRepository';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Seeding PostgreSQL database for PantryChef AI...');
+  for (const recipe of DEFAULT_RECIPES) {
+    const row = recipeToRow(recipe, null);
+    await prisma.recipe.upsert({ where: { id: recipe.id }, update: row, create: row });
+  }
+  console.log(`Recipes: ${DEFAULT_RECIPES.length} upserted`);
 
-  // Create demo user Manav
-  const passwordHash = await bcrypt.hash('password123', 10);
-  const user = await prisma.user.upsert({
-    where: { email: 'manav@pantrychef.ai' },
-    update: {},
-    create: {
-      id: 'usr_manav_demo_101',
-      name: 'Manav',
-      email: 'manav@pantrychef.ai',
-      passwordHash,
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80',
-      preferences: {
-        create: {
-          dietaryPreferences: JSON.stringify(['Vegetarian']),
-          allergies: JSON.stringify(['Peanuts']),
-          cuisinePreferences: JSON.stringify(['Indian', 'Italian', 'Mexican']),
-          skillLevel: 'Beginner',
-          budget: 'Medium',
-          defaultServings: 2,
-          preferredCookingTime: 30,
-          spicePreference: 'Medium',
-          macroFocus: 'Balanced'
-        }
-      }
-    }
+  const password = process.env.DEMO_USER_PASSWORD;
+  const existing = await prisma.user.findUnique({ where: { id: DEFAULT_USER.id } });
+  const passwordHash = password
+    ? await bcrypt.hash(password, 10)
+    : existing?.passwordHash ?? (await bcrypt.hash(randomBytes(24).toString('hex'), 10));
+
+  await prisma.user.upsert({
+    where: { id: DEFAULT_USER.id },
+    update: { name: DEFAULT_USER.name, email: DEFAULT_USER.email, avatarUrl: DEFAULT_USER.avatarUrl, passwordHash },
+    create: { id: DEFAULT_USER.id, name: DEFAULT_USER.name, email: DEFAULT_USER.email, avatarUrl: DEFAULT_USER.avatarUrl, passwordHash }
   });
+  await prisma.userPreference.upsert({
+    where: { userId: DEFAULT_USER.id },
+    update: { ...DEFAULT_PREFERENCES },
+    create: { ...DEFAULT_PREFERENCES, userId: DEFAULT_USER.id }
+  });
+  console.log(`Demo user: ${DEFAULT_USER.email} (password ${password ? 'set from DEMO_USER_PASSWORD' : 'unchanged / random'})`);
 
-  console.log(`✅ User verified: ${user.name} (${user.email})`);
-
-  // Seed Pantry Items
-  for (const item of DEFAULT_PANTRY) {
-    await prisma.pantryItem.create({
-      data: {
-        userId: user.id,
-        ingredientName: item.ingredientName,
-        quantity: item.quantity,
-        unit: item.unit,
-        category: item.category,
-        expiryDate: item.expiryDate,
-        brand: item.brand,
-        notes: item.notes,
-        status: item.status
-      }
-    });
-  }
-  console.log(`✅ Seeded ${DEFAULT_PANTRY.length} pantry ingredients with expiry tracking.`);
-
-  // Seed Recipes
-  for (const rec of DEFAULT_RECIPES) {
-    await prisma.recipe.create({
-      data: {
-        id: rec.id,
-        title: rec.title,
-        description: rec.description,
-        cuisine: rec.cuisine,
-        difficulty: rec.difficulty,
-        prepTime: rec.prepTime,
-        cookTime: rec.cookTime,
-        servings: rec.servings,
-        estimatedCost: rec.estimatedCost,
-        calories: rec.calories,
-        imageUrl: rec.imageUrl,
-        nutrition: JSON.stringify(rec.nutrition),
-        ingredients: JSON.stringify(rec.ingredients),
-        instructions: JSON.stringify(rec.instructions),
-        substitutions: JSON.stringify(rec.substitutions),
-        tags: rec.tags.join(',')
-      }
-    });
-  }
-  console.log(`✅ Seeded ${DEFAULT_RECIPES.length} recipes with nutrition and step timers.`);
-  console.log('🎉 Seeding completed successfully!');
+  // Reset the demo account's mutable data.
+  const userId = DEFAULT_USER.id;
+  const at = new Date();
+  await prisma.$transaction([
+    prisma.pantryItem.deleteMany({ where: { userId } }),
+    prisma.groceryItem.deleteMany({ where: { userId } }),
+    prisma.mealPlan.deleteMany({ where: { userId } }),
+    prisma.cookLog.deleteMany({ where: { userId } }),
+    prisma.favorite.deleteMany({ where: { userId } }),
+    prisma.recipe.deleteMany({ where: { ownerId: userId } }),
+    prisma.pantryItem.createMany({
+      data: buildDemoPantry(at).map(({ status: _s, ...p }) => p)
+    }),
+    prisma.groceryItem.createMany({ data: buildDemoGrocery(at) }),
+    prisma.mealPlan.createMany({ data: buildDemoMealPlans(at) }),
+    prisma.cookLog.createMany({ data: buildDemoCookLogs(at) }),
+    prisma.favorite.create({ data: { userId, recipeId: 'rec_paneer_tikka' } })
+  ]);
+  console.log('Demo pantry, grocery list, meal plan, cook log and favourites reset');
 }
 
 main()
-  .catch(e => {
-    console.error('Seeding notice (Prisma will connect when PostgreSQL is online):', e.message);
+  .catch(err => {
+    console.error('Seed failed:', err);
+    process.exitCode = 1;
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => prisma.$disconnect());

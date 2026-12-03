@@ -66,6 +66,8 @@ export interface RecipeModel {
   instructions: RecipeInstruction[];
   substitutions: Substitution[];
   tags: string[];
+  /** null/undefined for the curated catalogue; the user id for AI-generated recipes */
+  ownerId?: string | null;
   createdAt?: Date;
 }
 

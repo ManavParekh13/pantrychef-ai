@@ -239,6 +239,61 @@ describe('API', () => {
     });
   });
 
+  describe('data integrity', () => {
+    it('ignores attempts to reassign a pantry item to another user', async () => {
+      const add = await api().post('/api/pantry').set(auth()).send({ ingredientName: 'Carrot', quantity: 2, unit: 'pcs' });
+      const id = add.body.item.id;
+      const upd = await api().put(`/api/pantry/${id}`).set(auth()).send({ userId: 'usr_manav_demo_101', id: 'hijack', quantity: 5 });
+      assert.equal(upd.status, 200);
+      assert.equal(upd.body.item.id, id);
+      assert.equal(upd.body.item.userId, add.body.item.userId);
+      const mine = await api().get('/api/pantry').set(auth());
+      assert.ok(mine.body.items.some((i: any) => i.id === id && i.quantity === 5));
+    });
+
+    it('derives pantry status from the expiry date', async () => {
+      const past = new Date(Date.now() - 86400000).toISOString();
+      const add = await api().post('/api/pantry').set(auth()).send({ ingredientName: 'Old Bread', quantity: 1, unit: 'loaf', expiryDate: past });
+      assert.equal(add.body.item.status, 'Expired');
+      const upd = await api().put(`/api/pantry/${add.body.item.id}`).set(auth())
+        .send({ expiryDate: new Date(Date.now() + 10 * 86400000).toISOString() });
+      assert.equal(upd.body.item.status, 'Fresh');
+    });
+
+    it('rejects a non-positive quantity and an invalid expiry date', async () => {
+      assert.equal((await api().post('/api/pantry').set(auth()).send({ ingredientName: 'Rice', quantity: -1, unit: 'kg' })).status, 400);
+      assert.equal((await api().post('/api/pantry').set(auth()).send({ ingredientName: 'Rice', quantity: 1, unit: 'kg', expiryDate: 'soon' })).status, 400);
+    });
+
+    it('starts a new account with zero impact metrics (no padded numbers)', async () => {
+      const fresh = await api().post('/api/auth/register').send({ name: 'Fresh', email: `fresh_${Date.now()}@example.com`, password: 'longenough1' });
+      const res = await api().get('/api/sustainability/metrics').set('Authorization', `Bearer ${fresh.body.token}`);
+      assert.equal(res.body.recipesCookedCount, 0);
+      assert.equal(res.body.totalIngredientsSaved, 0);
+      assert.equal(res.body.totalWasteAvoidedCost, 0);
+    });
+
+    it('keeps AI-generated recipes private to the user who generated them', async () => {
+      const gen = await api().post('/api/recipes/generate').set(auth()).send({ availableIngredients: ['Carrot', 'Onion'] });
+      assert.equal(gen.status, 201);
+      const id = gen.body.recipe.id;
+      assert.equal((await api().get(`/api/recipes/${id}`).set(auth())).status, 200);
+      assert.equal((await api().get(`/api/recipes/${id}`).set('Authorization', `Bearer ${demoToken}`)).status, 404);
+      const demoList = await api().get('/api/recipes').set('Authorization', `Bearer ${demoToken}`);
+      assert.ok(!demoList.body.recipes.some((r: any) => r.id === id));
+    });
+
+    it('requires auth for recommendations and recipe generation', async () => {
+      assert.equal((await api().post('/api/recommendations').send({})).status, 401);
+      assert.equal((await api().post('/api/recipes/generate').send({})).status, 401);
+    });
+
+    it('404s when favouriting or logging an unknown recipe', async () => {
+      assert.equal((await api().post('/api/favorites/toggle').set(auth()).send({ recipeId: 'nope' })).status, 404);
+      assert.equal((await api().post('/api/sustainability/log-cook').set(auth()).send({ recipeId: 'nope' })).status, 404);
+    });
+  });
+
   describe('youtube', () => {
     it('returns curated videos when no API key is set', async () => {
       const res = await api().get('/api/youtube/search?q=paneer');
