@@ -19,10 +19,22 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
   const [detectedItems, setDetectedItems] = useState<any[]>([]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [isImporting, setIsImporting] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [scanned, setScanned] = useState<boolean>(false);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      setError(null);
+      setScanned(false);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        setError('Please choose a JPEG, PNG or WebP image.');
+        return;
+      }
+      if (file.size > 4 * 1024 * 1024) {
+        setError('Image must be 4 MB or smaller.');
+        return;
+      }
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
       setDetectedItems([]);
@@ -31,13 +43,19 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
   };
 
   const handleRunScan = async () => {
+    if (!selectedFile) return;
     setIsScanning(true);
+    setError(null);
     try {
       const formData = new FormData();
-      if (selectedFile) formData.append('image', selectedFile);
+      formData.append('image', selectedFile);
       const results = await scanImage(formData);
       setDetectedItems(results);
-      setSelectedIndices(new Set(results.map((_: any, idx: number) => idx)));
+      setScanned(true);
+      // Pre-tick only confident detections; the user confirms before anything is added.
+      setSelectedIndices(new Set(results.map((r: any, idx: number) => (r.confidence >= 0.6 ? idx : -1)).filter((i: number) => i >= 0)));
+    } catch (e: any) {
+      setError(e.message);
     } finally {
       setIsScanning(false);
     }
@@ -64,7 +82,7 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
           unit: item.unit || 'pcs',
           category: item.category || 'Vegetables',
           expiryDate: expiryDate.toISOString(),
-          notes: `Auto-imported via Vision AI (${Math.round(item.confidence * 100)}% confidence)`
+          notes: `Added from photo scan (model confidence ${Math.round(item.confidence * 100)}%)`
         });
       }
       onClose();
@@ -90,7 +108,7 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
             </div>
             <h4 className="font-extrabold text-sm text-slate-900">Upload Grocery or Fridge Photo</h4>
             <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Our Vision AI model recognizes produce, dairy, and grocery items automatically.
+              The photo is sent to Google Gemini to list the food it sees. You review the list before anything is added. JPEG, PNG or WebP, up to 4 MB.
             </p>
             <div className="mt-5 flex justify-center">
               <label className="cursor-pointer inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all">
@@ -98,7 +116,7 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
                 <span>Choose Image</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -119,7 +137,7 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
               )}
             </div>
 
-            {detectedItems.length === 0 && !isScanning && (
+            {detectedItems.length === 0 && !isScanning && !scanned && (
               <div className="flex items-center justify-between">
                 <button
                   onClick={() => {
@@ -138,13 +156,24 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
           </div>
         )}
 
+        {error && (
+          <div className="flex items-start gap-2 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {scanned && !error && detectedItems.length === 0 && (
+          <p className="text-xs text-slate-500 text-center">No food items were recognised in this photo. Try a clearer, closer shot.</p>
+        )}
+
         {/* Detected Items List */}
         {detectedItems.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h5 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Detected Ingredients ({detectedItems.length})</span>
+                <span>Detected Ingredients ({detectedItems.length}) — check before adding</span>
               </h5>
               <span className="text-[11px] text-slate-500">
                 {selectedIndices.size} of {detectedItems.length} selected
@@ -183,7 +212,7 @@ export const VisionScanModal: React.FC<VisionScanModalProps> = ({ isOpen, onClos
 
                     <div className="text-right">
                       <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                        {Math.round(item.confidence * 100)}% Match
+                        {Math.round(item.confidence * 100)}% confidence
                       </span>
                       <span className="text-[10px] text-amber-700 font-semibold block mt-0.5">
                         ~{item.expiryDays}d shelf life

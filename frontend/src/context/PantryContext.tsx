@@ -90,13 +90,17 @@ export const PantryProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const scanImage = async (_formData: FormData) => {
+  // Sends the photo to the backend vision model. Errors are thrown with the
+  // server's message so the modal can show them; nothing is added here.
+  const scanImage = async (formData: FormData) => {
     try {
-      const res = await api.post('/pantry/scan-image');
+      const res = await api.post('/pantry/scan-image', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 60000
+      });
       return res.data.detectedIngredients || [];
-    } catch (err) {
-      console.error('Vision scan failed:', err);
-      return [];
+    } catch (err: any) {
+      throw new Error(err?.response?.data?.error || 'Could not analyse the image. Please try again.');
     }
   };
 
