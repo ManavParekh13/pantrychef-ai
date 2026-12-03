@@ -302,3 +302,32 @@ describe('API', () => {
     });
   });
 });
+
+describe('production hardening', () => {
+  it('health reports db, version and store', async () => {
+    const res = await request(app).get('/health');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.status, 'ok');
+    assert.equal(res.body.db, 'ok');
+    assert.ok(res.body.version);
+    assert.equal(res.body.store, 'postgres' === process.env.DATA_STORE ? 'postgres' : 'memory');
+  });
+
+  it('only allows the configured frontend origin via CORS', async () => {
+    const ok = await request(app).get('/api/health').set('Origin', 'http://localhost:3000');
+    assert.equal(ok.headers['access-control-allow-origin'], 'http://localhost:3000');
+    const bad = await request(app).get('/api/health').set('Origin', 'https://evil.example');
+    assert.equal(bad.headers['access-control-allow-origin'], undefined);
+  });
+
+  it('no longer accepts the x-demo-user-id header as authentication', async () => {
+    const res = await request(app).get('/api/pantry').set('x-demo-user-id', 'usr_manav_demo_101');
+    assert.equal(res.status, 401);
+  });
+
+  it('returns JSON 404 for unknown API routes', async () => {
+    const res = await request(app).get('/api/nope');
+    assert.equal(res.status, 404);
+    assert.equal(res.body.error, 'Not found.');
+  });
+});

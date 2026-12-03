@@ -5,8 +5,12 @@ import { repo } from '../repositories';
 import { DEFAULT_USER } from '../repositories/seedData';
 import { AuthenticatedRequest } from '../middleware/auth';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'pantrychef_super_secure_jwt_secret_key_2026';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
+import { config } from '../config';
+
+const JWT_SECRET = config.jwtSecret;
+
+const signToken = (user: { id: string; email: string }) =>
+  jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, { expiresIn: config.jwtExpiresIn as jwt.SignOptions['expiresIn'] });
 
 export const register = async (req: Request, res: Response) => {
   try {
@@ -31,9 +35,7 @@ export const register = async (req: Request, res: Response) => {
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await repo.createUser(name.trim(), email, passwordHash);
 
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-      expiresIn: '7d'
-    });
+    const token = signToken(user);
 
     return res.status(201).json({
       message: 'Account created successfully.',
@@ -69,9 +71,7 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-      expiresIn: '7d'
-    });
+    const token = signToken(user);
 
     return res.json({
       message: 'Login successful.',
@@ -90,13 +90,18 @@ export const login = async (req: Request, res: Response) => {
 
 export const demoLogin = async (_req: Request, res: Response) => {
   try {
-    const user = DEFAULT_USER;
-    const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-      expiresIn: '7d'
-    });
+    if (!config.demoLoginEnabled) {
+      return res.status(403).json({ error: 'Demo login is disabled on this server.' });
+    }
+    // The demo account must exist in the active store (seeded in Postgres).
+    const user = await repo.getUserById(DEFAULT_USER.id);
+    if (!user) {
+      return res.status(503).json({ error: 'Demo account is not seeded yet. Run `npm run seed`.' });
+    }
+    const token = signToken(user);
 
     return res.json({
-      message: 'Logged in as Demo User (Manav).',
+      message: 'Logged in to the shared demo account.',
       token,
       user: {
         id: user.id,
