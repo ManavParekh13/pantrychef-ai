@@ -12,10 +12,11 @@
     "build:frontend": "cd frontend && npm run build",
     "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
     "seed": "cd backend && npm run seed",
-    "db:push": "cd backend && npx prisma db push",
     "db:generate": "cd backend && npx prisma generate",
     "docker:up": "docker compose up -d",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "db:migrate": "cd backend && npx prisma migrate deploy",
+    "test": "cd backend && npm test"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"
