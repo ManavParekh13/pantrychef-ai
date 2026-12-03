@@ -1,8 +1,33 @@
 # PantryChef AI 🍳
 
-> **AI-Powered Kitchen Decision-Support and Personalized Recipe Recommendation Platform**
+[![CI](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/ci.yml)
+[![Uptime](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/uptime.yml/badge.svg)](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/uptime.yml)
 
-PantryChef AI is an intelligent culinary co-pilot that turns what you already have in your pantry into delicious, personalized recipes while **minimizing food waste, respecting dietary restrictions, budget, cooking time, serving size, cuisine affinities, and cooking skill**.
+> **Live demo:** not deployed yet. Deployment steps are in [DEPLOYMENT.md](DEPLOYMENT.md); the link goes here after the first deploy.
+> The API runs on Vercel serverless functions, so the first request after a quiet period can take a few seconds (cold start).
+
+PantryChef AI turns what is already in your pantry into ranked, explainable recipe suggestions, prioritising ingredients that are about to expire, while respecting diet, allergies, budget, time and skill. Express + TypeScript + PostgreSQL (Prisma) API, Next.js frontend, Google Gemini for recipe generation and pantry photo scanning.
+
+| Dashboard | Pantry | Recipe detail |
+|---|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Pantry](docs/screenshots/pantry.png) | ![Recipe detail](docs/screenshots/recipe-detail.png) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[Browser] --> FE["Next.js 14 frontend<br/>(Vercel)"]
+  FE -- "REST + JWT" --> API["Express API<br/>(Vercel serverless function)"]
+  API --> ENG["10-factor recommendation engine<br/>(pure TypeScript, unit-tested)"]
+  API --> REPO{{"DataRepository"}}
+  REPO -- "DATA_STORE=postgres" --> PG[("PostgreSQL<br/>Neon, via Prisma")]
+  REPO -- "DATA_STORE=memory<br/>(tests / local demo)" --> MEM[("In-memory store")]
+  API -- "recipes (JSON) + photo scan (vision)" --> GEM["Google Gemini API"]
+  API -. "on failure / no key" .-> FB["Rule-based fallback<br/>(labelled in UI)"]
+  API -. "optional" .-> YT["YouTube Data API<br/>(curated fallback)"]
+  GH["GitHub Actions"] -- "CI: build, typecheck,<br/>tests on memory + Postgres" --> API
+  GH -- "daily uptime check<br/>(/api/health does 1 DB query)" --> API
+```
 
 ---
 
@@ -21,25 +46,25 @@ PantryChef AI is an intelligent culinary co-pilot that turns what you already ha
      9. Nutritional Preference (3%)
      10. User History & Favorites (2%)
 2. **Prominent "Why We Recommend This" Explainability**:
-   - Transparent AI decision cards breaking down exactly why each recipe is recommended with checkmarked bullets.
+   - Each recommendation lists the concrete reasons behind its score (pantry coverage, expiring items used, time, budget, favourites).
 3. **Three-Tier Match & Creative Fallback System**:
    - **High Match (80–100%)**: Ready to cook almost entirely from your pantry.
    - **Partial Match (50–79%)**: Missing 1–2 items with 1-click "Add to Grocery List".
-   - **Creative Mode**: Dynamic AI recipe synthesis tailored specifically for leftover combinations.
+   - **Creative Mode**: on request, Gemini writes a recipe from the pantry items that expire soonest (labelled; a rule-based fallback is used and labelled if Gemini is unavailable).
 4. **"Your Kitchen Impact" Sustainability Dashboard**:
-   - Real-time tracking of estimated money/food waste avoided (₹), ingredients saved before expiry, meals cooked, and CO₂ offset.
+   - Estimated money saved (₹), ingredients used, meals cooked and a rough CO₂ figure, computed only from meals you log as cooked.
 5. **Interactive Distraction-Free Cooking Mode**:
    - Fullscreen hands-free cooking display with giant high-contrast text, step navigation, and built-in interactive countdown timers with visual alerts.
 6. **Smart Ingredient Substitution Matrix**:
-   - Accurate culinary replacement suggestions (e.g. Heavy Cream → Milk + Butter / Greek Yogurt) with exact ratios, taste impact, texture impact, and dietary tags.
+   - Replacement suggestions per recipe (e.g. Paneer → Extra Firm Tofu) with a ratio, taste and texture impact, and dietary tags.
 7. **Per-Serving Nutrition Analytics**:
    - Visual macro distribution charts (Protein, Carbs, Fat, Fiber, Sugar) with explicit approximate value disclaimers.
 8. **YouTube Video Tutorial Integration**:
-   - Curated video guides for every recipe with step-by-step masterclasses and channel metadata.
+   - Live YouTube search when `YOUTUBE_API_KEY` is set; otherwise a small curated list.
 9. **Pantry Photo Scanner (Gemini vision)**:
    - Upload a fridge or grocery photo; detected ingredients come back with confidence scores and you confirm which to add.
 10. **Weekly Meal Planner & Grocery Optimizer**:
-    - AI-generated 7-day schedules and consolidated bulk grocery lists.
+    - A 7-day plan that rotates through your recipes (rule-based, not model-generated), missing ingredients sent to the grocery list in one click, and duplicate grocery items merged.
 
 ---
 
@@ -124,21 +149,28 @@ pantrychef-ai/
 │
 ├── backend/                      # Express.js REST API
 │   ├── src/
-│   │   ├── ai/                   # AI Service abstraction & Recipe Safety Validator
+│   │   ├── ai/                   # Gemini client, recipe + vision services, zod schemas, safety validator, rule-based fallback
 │   │   ├── controllers/          # Auth, Pantry, Recommendations, Recipes, MealPlan, Grocery, YouTube
-│   │   ├── middleware/           # JWT auth & error middleware
+│   │   ├── middleware/           # JWT auth
+│   │   ├── repositories/         # DataRepository: Prisma (Postgres) and in-memory implementations, seed data
 │   │   ├── routes/               # Express API route modules
 │   │   ├── services/             # 10-Factor Recommendation Engine, Sustainability & YouTube services
 │   │   ├── types/                # Shared backend interfaces
-│   │   ├── db.ts                 # Prisma PostgreSQL connection
-│   │   └── server.ts             # Express server entry point
+│   │   ├── config.ts             # Env-driven config (JWT secret, CORS origins, version)
+│   │   ├── app.ts                # Express app (health, CORS, rate limits, routes)
+│   │   └── server.ts             # Local server entry point
+│   ├── api/index.js              # Vercel serverless entry (wraps dist/app.js)
 │   ├── prisma/
-│   │   ├── schema.prisma         # PostgreSQL Prisma data models
-│   │   └── seed.ts               # Database seed script
-│   └── package.json
+│   │   ├── schema.prisma         # PostgreSQL data model
+│   │   ├── migrations/           # SQL migrations (prisma migrate deploy)
+│   │   └── seed.ts               # Recipe catalogue + demo account reset
+│   ├── tests/                    # node:test + supertest suites
+│   └── vercel.json
 │
 ├── docker-compose.yml            # Local PostgreSQL 16
-├── .env.example                  # Environment configuration
+├── .env.example                  # Environment configuration (placeholders only)
+├── DEPLOYMENT.md                 # Neon + Vercel click-by-click steps
+├── .github/workflows/            # ci.yml (build + tests), uptime.yml (daily live check)
 └── README.md
 ```
 
@@ -150,18 +182,19 @@ pantrychef-ai/
 |---|---|---|
 | `POST` | `/api/auth/register` | Register new kitchen account |
 | `POST` | `/api/auth/login` | JWT Login |
-| `POST` | `/api/auth/demo-login` | Instant demo login (Manav) |
+| `GET` | `/api/health` (also `/health`) | `{ status, db, version, store, ai }`, 503 when the database is down |
+| `POST` | `/api/auth/demo-login` | 1-click login to the shared demo account (`ENABLE_DEMO_LOGIN`) |
 | `GET` | `/api/auth/me` | Fetch authenticated user profile |
 | `GET` | `/api/pantry` | List pantry items with expiry tracking & summary |
 | `POST` | `/api/pantry` | Add ingredient to pantry |
 | `PUT` | `/api/pantry/:id` | Update ingredient quantity / expiry date |
 | `DELETE` | `/api/pantry/:id` | Remove ingredient from pantry |
 | `POST` | `/api/pantry/scan-image` | Multipart `image` → Gemini vision detections (nothing is saved until the client adds items) |
-| `POST` | `/api/recommendations` | Run 10-factor explainable recommendation engine |
+| `POST` | `/api/recommendations` | Ranked recommendations; `{ "forceCreativeAI": true }` also generates one Gemini recipe |
 | `GET` | `/api/recipes/:id` | Get recipe detail with serving scaling & YouTube videos |
-| `POST` | `/api/recipes/generate` | AI recipe synthesis with safety validation |
+| `POST` | `/api/recipes/generate` | Gemini recipe with schema + safety validation; response says `source: ai` or `fallback` |
 | `GET` | `/api/meal-plan` | Get weekly meal plan schedule |
-| `POST` | `/api/meal-plan/generate` | AI 7-day meal plan generator |
+| `POST` | `/api/meal-plan/generate` | 7-day plan rotating through your recipes |
 | `GET` | `/api/grocery` | Fetch categorized grocery checklist |
 | `POST` | `/api/grocery/optimize` | Consolidate and optimize grocery list |
 | `GET` | `/api/youtube/search?q=` | Search recipe video tutorials |
