@@ -45,18 +45,21 @@ PantryChef AI is an intelligent culinary co-pilot that turns what you already ha
 
 ## 🔎 Implementation Status
 
-What is real today, and what is stubbed, so you know exactly what you are looking at:
+What is real today, and what is not, so you know exactly what you are looking at:
 
-| Area | Status |
-|---|---|
-| 10-factor recommendation engine and "why we recommend this" explanations | Implemented (`backend/src/services/recommendationEngine.ts`) |
-| Pantry, favourites, grocery list, meal planner, sustainability metrics, JWT auth | Implemented |
-| Data storage | **In-memory store** (`LocalDataStore`). Data resets when the server restarts. The Prisma schema and seed script for PostgreSQL are written, but the controllers do not use them yet. |
-| AI recipe generation | Uses Gemini or OpenAI when a key is set; otherwise falls back to a built-in rule-based provider. Output goes through a safety validator (allergen and diet checks). |
-| Pantry image scan | **Simulated.** The endpoint returns a fixed sample result and does not analyse the uploaded image. |
-| YouTube tutorials | Live search with `YOUTUBE_API_KEY`; otherwise a curated fallback list. |
-
-**Roadmap**: wire the controllers to Prisma/PostgreSQL, replace the scan stub with a real vision-model call, add tests for the recommendation engine.
+| Feature | Status | Notes |
+|---|---|---|
+| 10-factor recommendation engine + "why this recipe" | ✅ real | `backend/src/services/recommendationEngine.ts`, whole-word ingredient matching, unit-tested |
+| Pantry, favourites, grocery list, meal planner, preferences | ✅ real | Stored in PostgreSQL via Prisma (`DATA_STORE=postgres`) |
+| Data storage | ✅ real | PostgreSQL + Prisma migrations. `DATA_STORE=memory` is an explicit demo/test mode that resets on restart |
+| JWT auth (register / login) | ✅ real | bcrypt hashes; 1-click demo login issues a token for the shared demo account |
+| Kitchen impact metrics | ✅ real | Computed only from your own cook log and pantry; new accounts start at zero |
+| Weekly meal plan generator | 🟡 partial | Rotates through your recipes; not model-generated |
+| AI recipe generation | 🟡 partial | Gemini/OpenAI when a key is set, otherwise a rule-based generator. Safety validator checks allergens and diet |
+| Pantry image scan | 🧪 simulated | Endpoint returns a fixed sample result |
+| YouTube tutorials | 🟡 partial | Live search with `YOUTUBE_API_KEY`; otherwise a curated fallback list |
+| Redis | ❌ not built | Nothing needed it, so it was removed from `docker-compose.yml` |
+| Tests | ✅ real | `node:test` + supertest; CI runs them against the memory store and a Postgres service container |
 
 ---
 
@@ -76,25 +79,29 @@ What is real today, and what is stubbed, so you know exactly what you are lookin
 - Node.js v18+
 - (Optional) Docker for PostgreSQL (`docker compose up -d`)
 
-### 2. Start with 1 Command
-From the root directory:
+### 2. Run locally
 
 ```bash
-# 1. Install root dependencies
-npm install
+npm run install:all
+cp .env.example backend/.env       # then edit it
 
-# 2. Run backend and frontend concurrently
+# Option A: no database, demo data in memory (resets on restart)
+#   set DATA_STORE=memory in backend/.env
+# Option B: PostgreSQL
+#   export POSTGRES_PASSWORD=...; docker compose up -d
+#   set DATABASE_URL / DIRECT_URL in backend/.env, then:
+npm run db:migrate && npm run seed
+
 npm run dev
+npm test                           # backend test suite
 ```
 
 - **Frontend**: [http://localhost:3000](http://localhost:3000)
 - **Backend API**: [http://localhost:5000](http://localhost:5000)
 - **API Health**: [http://localhost:5000/api/health](http://localhost:5000/api/health)
 
-### 3. Demo Credentials
-Click the **"Login as Manav (Demo User)"** button on the login screen, or sign in with:
-- **Email**: `manav@pantrychef.ai`
-- **Password**: `password123`
+### 3. Demo account
+Click **"Login as Manav (Demo User)"** on the login screen. The demo account (`manav@pantrychef.ai`) is shared by everyone who uses the 1-click login, and `npm run seed` resets its data. Its password is whatever you set in `DEMO_USER_PASSWORD` before seeding; it is never stored in this repo.
 
 ---
 
@@ -127,7 +134,7 @@ pantrychef-ai/
 │   │   └── seed.ts               # Database seed script
 │   └── package.json
 │
-├── docker-compose.yml            # PostgreSQL 16 & Redis containers
+├── docker-compose.yml            # Local PostgreSQL 16
 ├── .env.example                  # Environment configuration
 └── README.md
 ```
