@@ -36,8 +36,8 @@ PantryChef AI is an intelligent culinary co-pilot that turns what you already ha
    - Visual macro distribution charts (Protein, Carbs, Fat, Fiber, Sugar) with explicit approximate value disclaimers.
 8. **YouTube Video Tutorial Integration**:
    - Curated video guides for every recipe with step-by-step masterclasses and channel metadata.
-9. **Pantry Scanner (UI + API contract, simulated detection)**:
-   - The scan flow and endpoint are in place; detection currently returns a fixed sample result. See [Implementation Status](#-implementation-status).
+9. **Pantry Photo Scanner (Gemini vision)**:
+   - Upload a fridge or grocery photo; detected ingredients come back with confidence scores and you confirm which to add.
 10. **Weekly Meal Planner & Grocery Optimizer**:
     - AI-generated 7-day schedules and consolidated bulk grocery lists.
 
@@ -55,11 +55,12 @@ What is real today, and what is not, so you know exactly what you are looking at
 | JWT auth (register / login) | ✅ real | bcrypt hashes; 1-click demo login issues a token for the shared demo account |
 | Kitchen impact metrics | ✅ real | Computed only from your own cook log and pantry; new accounts start at zero |
 | Weekly meal plan generator | 🟡 partial | Rotates through your recipes; not model-generated |
-| AI recipe generation | 🟡 partial | Gemini/OpenAI when a key is set, otherwise a rule-based generator. Safety validator checks allergens and diet |
-| Pantry image scan | 🧪 simulated | Endpoint returns a fixed sample result |
+| AI recipe generation | ✅ real (with key) | Google Gemini (`gemini-3.8-flash` by default), 20 s timeout, JSON output validated with zod and by the allergen/diet safety checker. On any failure it falls back to a rule-based template, and the UI labels that recipe **"Fallback: rule-based"** |
+| Pantry image scan | ✅ real (with key) | Photo (JPEG/PNG/WebP, ≤ 4 MB, type checked from file bytes) goes to Gemini vision; detected items come back with a confidence score and the user ticks which ones to add. Without a key the endpoint returns 503: it never invents results |
 | YouTube tutorials | 🟡 partial | Live search with `YOUTUBE_API_KEY`; otherwise a curated fallback list |
 | Redis | ❌ not built | Nothing needed it, so it was removed from `docker-compose.yml` |
-| Tests | ✅ real | `node:test` + supertest; CI runs them against the memory store and a Postgres service container |
+| Tests | ✅ real | `node:test` + supertest (76 tests). Gemini is mocked at its single boundary (`geminiClient.generateJson`), so CI makes no network calls. CI runs the suite against the memory store and a Postgres service container |
+| OpenAI provider | ❌ removed | It was never wired with a full schema; Gemini is the only model provider |
 
 ---
 
@@ -69,7 +70,7 @@ What is real today, and what is not, so you know exactly what you are looking at
 - **Backend**: Node.js, Express.js, TypeScript, RESTful API
 - **Database & ORM**: PostgreSQL, Prisma ORM
 - **Authentication**: JWT tokens, bcrypt password hashing, protected API routes, demo 1-click login
-- **AI Abstraction**: Multi-provider architecture supporting Google Gemini 1.5 Flash, OpenAI GPT-4o-mini, and a built-in Intelligent Synthesizer for instant zero-key operation.
+- **AI Abstraction**: Google Gemini (recipes + vision) behind one client, with a labelled rule-based fallback when no key is set or the model fails.
 
 ---
 
@@ -153,7 +154,7 @@ pantrychef-ai/
 | `POST` | `/api/pantry` | Add ingredient to pantry |
 | `PUT` | `/api/pantry/:id` | Update ingredient quantity / expiry date |
 | `DELETE` | `/api/pantry/:id` | Remove ingredient from pantry |
-| `POST` | `/api/pantry/scan-image` | Ingredient scan (simulated: returns a fixed sample result) |
+| `POST` | `/api/pantry/scan-image` | Multipart `image` → Gemini vision detections (nothing is saved until the client adds items) |
 | `POST` | `/api/recommendations` | Run 10-factor explainable recommendation engine |
 | `GET` | `/api/recipes/:id` | Get recipe detail with serving scaling & YouTube videos |
 | `POST` | `/api/recipes/generate` | AI recipe synthesis with safety validation |
