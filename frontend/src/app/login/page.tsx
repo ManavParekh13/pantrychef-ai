@@ -11,7 +11,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { login, loginDemo } = useAuth();
   const [email, setEmail] = useState('manav@pantrychef.ai');
-  const [password, setPassword] = useState('password123');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -16,16 +16,6 @@ api.interceptors.request.use((config) => {
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    // Also include demo fallback header
-    const userJson = localStorage.getItem('pantrychef_user');
-    if (userJson) {
-      try {
-        const user = JSON.parse(userJson);
-        if (user.id) {
-          config.headers['x-demo-user-id'] = user.id;
-        }
-      } catch (e) {}
-    }
   }
   return config;
 });

@@ -52,8 +52,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(res.data.user);
         setPreferences(res.data.preferences);
       }
-    } catch (err) {
-      console.warn('Could not refresh profile from server, using local cache');
+    } catch (err: any) {
+      if (err?.response?.status === 401 || err?.response?.status === 404) {
+        // Stale token (secret rotated or account removed): start over cleanly.
+        localStorage.removeItem('pantrychef_token');
+        localStorage.removeItem('pantrychef_user');
+        setToken(null);
+        setUser(null);
+        await loginDemo();
+      } else {
+        console.warn('Could not refresh profile from server, using local cache');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -85,15 +94,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem('pantrychef_user', JSON.stringify(receivedUser));
       await fetchUserProfile(receivedToken);
     } catch (e) {
-      // Offline fallback mock
-      const demoUser: User = {
-        id: 'usr_manav_demo_101',
-        name: 'Manav',
-        email: 'manav@pantrychef.ai',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80'
-      };
-      setUser(demoUser);
-      setToken('demo_jwt_token_sample');
+      // No fake offline session: the user stays logged out and the login page shows.
+      console.warn('Demo login failed; the API may be waking up or unreachable.');
     } finally {
       setIsLoading(false);
     }
