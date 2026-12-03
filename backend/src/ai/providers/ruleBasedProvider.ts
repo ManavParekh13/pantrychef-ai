@@ -1,10 +1,16 @@
-import { CookingRequirements, RecipeModel } from '../../types';
+import { CookingRequirements } from '../../types';
 
-export class MockAIProvider {
+/**
+ * Deterministic template recipe built from the available ingredients.
+ * Used when Gemini is not configured or its answer is unusable; results are
+ * tagged 'Rule-based fallback' so the UI can label them.
+ */
+
+export class RuleBasedRecipeProvider {
   public async generateRecipe(requirements: CookingRequirements): Promise<any> {
     const ingredients = requirements.availableIngredients && requirements.availableIngredients.length > 0
       ? requirements.availableIngredients
-      : ['Tomatoes', 'Paneer', 'Capsicum', 'Onion', 'Spices'];
+      : ['Tomatoes', 'Onion', 'Capsicum', 'Potato', 'Spices'];
 
     const cuisine = requirements.cuisine || 'Modern Fusion';
     const servings = requirements.servings || 2;
@@ -20,7 +26,7 @@ export class MockAIProvider {
       `Crisp Golden ${primaryIngredient} Stir-Fry`
     ];
 
-    const chosenTitle = titleTemplates[Math.floor(Math.random() * titleTemplates.length)];
+    const chosenTitle = titleTemplates[ingredients.join('').length % titleTemplates.length];
 
     return {
       title: chosenTitle,
@@ -98,7 +104,7 @@ export class MockAIProvider {
           dietaryFit: ['Vegetarian']
         }
       ],
-      tags: ['AI Generated', 'Food Waste Hero', 'Custom Match', 'Quick Prep']
+      tags: ['Rule-based fallback', 'Uses Your Pantry', 'Quick Prep']
     };
   }
 }
