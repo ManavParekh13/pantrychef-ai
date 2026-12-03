@@ -120,3 +120,18 @@ export interface KitchenImpactMetrics {
     unit: string;
   }[];
 }
+
+export interface PantryItemRecord {
+  id: string;
+  userId: string;
+  ingredientName: string;
+  quantity: number;
+  unit: string;
+  category: string;
+  expiryDate: Date;
+  brand?: string | null;
+  notes?: string | null;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+}

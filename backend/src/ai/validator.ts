@@ -1,3 +1,4 @@
+import { mentionsAllergen } from '../services/ingredientMatcher';
 import { RecipeModel } from '../types';
 
 export interface ValidationResult {
@@ -44,9 +45,8 @@ export class RecipeSafetyValidator {
       .toLowerCase();
 
     for (const allergy of userAllergies) {
-      const allergyLower = allergy.toLowerCase().trim();
-      if (!allergyLower) continue;
-      if (ingredientsText.includes(allergyLower) || instructionsText.includes(allergyLower)) {
+      if (!allergy.trim()) continue;
+      if (mentionsAllergen(ingredientsText, allergy) || mentionsAllergen(instructionsText, allergy)) {
         errors.push(`Safety Alert: Recipe contains or references prohibited allergen: "${allergy}".`);
       }
     }

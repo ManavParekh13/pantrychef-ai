@@ -1,5 +1,6 @@
 import { dataStore } from './dataStore';
-import { RecipeModel, RecommendationResult, CookingRequirements, DietaryPreferences, RecommendationTier } from '../types';
+import { RecipeModel, RecommendationResult, CookingRequirements, DietaryPreferences, RecommendationTier, PantryItemRecord } from '../types';
+import { ingredientNamesMatch, mentionsAllergen } from './ingredientMatcher';
 
 export class RecommendationEngine {
   /**
@@ -9,19 +10,11 @@ export class RecommendationEngine {
    */
   public static scoreRecipe(
     recipe: RecipeModel,
-    pantryItems: ReturnType<typeof dataStore.getPantry>,
+    pantryItems: PantryItemRecord[],
     requirements: CookingRequirements,
     userPreferences: DietaryPreferences,
     isFavorite: boolean = false
   ): RecommendationResult {
-    const pantryMap = new Map<string, typeof pantryItems[0]>();
-    pantryItems.forEach(item => {
-      pantryMap.set(item.ingredientName.toLowerCase(), item);
-      // Also map partial/common names
-      const simplified = item.ingredientName.toLowerCase().split('(')[0].trim();
-      pantryMap.set(simplified, item);
-    });
-
     const usedPantryIngredients: string[] = [];
     const missingIngredients: string[] = [];
     const expiringIngredientsUsed: string[] = [];
@@ -33,20 +26,8 @@ export class RecommendationEngine {
     recipe.ingredients.forEach(ing => {
       if (ing.optional) return;
       requiredCount++;
-      const ingNameLower = ing.name.toLowerCase();
-      const simpleIngName = ingNameLower.split('(')[0].trim();
-
-      // Check direct or fuzzy match in pantry
-      let foundItem = pantryMap.get(ingNameLower) || pantryMap.get(simpleIngName);
-      if (!foundItem) {
-        // Try substring search
-        for (const [key, val] of pantryMap.entries()) {
-          if (ingNameLower.includes(key) || key.includes(simpleIngName)) {
-            foundItem = val;
-            break;
-          }
-        }
-      }
+      // Whole-word match against the pantry (see ingredientMatcher)
+      const foundItem = pantryItems.find(p => ingredientNamesMatch(p.ingredientName, ing.name));
 
       if (foundItem) {
         matchedCount++;
@@ -93,8 +74,7 @@ export class RecommendationEngine {
     let factor4_Allergy = 10;
     const effectiveAllergies = requirements.allergies || userPreferences.allergies || [];
     for (const allergy of effectiveAllergies) {
-      const allergyLower = allergy.toLowerCase();
-      const hasAllergen = recipe.ingredients.some(i => i.name.toLowerCase().includes(allergyLower));
+      const hasAllergen = recipe.ingredients.some(i => mentionsAllergen(i.name, allergy));
       if (hasAllergen) {
         factor4_Allergy = -100; // Hard eliminate
       }
