@@ -4,6 +4,7 @@ import request from 'supertest';
 import './setupEnv';
 import app from '../src/app';
 import { aiService, FALLBACK_TAG, AI_TAG } from '../src/ai/aiService';
+import axios from 'axios';
 import { geminiClient } from '../src/ai/geminiClient';
 
 const validRecipe = {
@@ -176,5 +177,55 @@ describe('creative recommendations', () => {
     assert.equal(res.body.creative.source, 'ai');
     assert.equal(res.body.allRecommendations[0].recipe.title, 'Spinach Dal');
     assert.equal(call.mock.callCount(), 1);
+  });
+});
+
+describe('geminiClient model fallback chain', () => {
+  const ok = (text: string) => ({ data: { candidates: [{ content: { parts: [{ text }] } }] } });
+  const httpError = (status: number) => {
+    const err: any = new axios.AxiosError('fail', 'ERR_BAD_RESPONSE');
+    err.response = { status, data: { error: { message: 'busy' } } };
+    return err;
+  };
+
+  it('moves to the next model when one is overloaded', async () => {
+    withKey();
+    process.env.GEMINI_MODEL = 'model-a, model-b';
+    const post = mock.method(axios, 'post', async (url: string) => {
+      if (url.includes('model-a')) throw httpError(503);
+      return ok('{"ok":true}');
+    });
+    try {
+      assert.deepEqual(await geminiClient.generateJson([{ text: 'hi' }]), { ok: true });
+      assert.equal(post.mock.callCount(), 2);
+      const headers = (post.mock.calls[1].arguments[2] as any).headers;
+      assert.equal(headers['x-goog-api-key'], 'test-key-not-real');
+      assert.ok(!String(post.mock.calls[1].arguments[0]).includes('key='));
+    } finally {
+      delete process.env.GEMINI_MODEL;
+    }
+  });
+
+  it('does not retry a request the API rejected as invalid', async () => {
+    withKey();
+    process.env.GEMINI_MODEL = 'model-a,model-b';
+    const post = mock.method(axios, 'post', async () => { throw httpError(400); });
+    try {
+      await assert.rejects(geminiClient.generateJson([{ text: 'hi' }]));
+      assert.equal(post.mock.callCount(), 1);
+    } finally {
+      delete process.env.GEMINI_MODEL;
+    }
+  });
+
+  it('throws the last error when every model fails', async () => {
+    withKey();
+    process.env.GEMINI_MODEL = 'model-a,model-b';
+    mock.method(axios, 'post', async () => { throw httpError(429); });
+    try {
+      await assert.rejects(geminiClient.generateJson([{ text: 'hi' }]), (e: any) => e.response.status === 429);
+    } finally {
+      delete process.env.GEMINI_MODEL;
+    }
   });
 });
