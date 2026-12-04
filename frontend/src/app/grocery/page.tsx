@@ -13,11 +13,13 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { GroceryItem } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 
 export default function GroceryPage() {
+  const { user } = useAuth();
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [summary, setSummary] = useState<any>({
     totalItems: 0,
@@ -46,8 +48,9 @@ export default function GroceryPage() {
   };
 
   useEffect(() => {
-    fetchGrocery();
-  }, []);
+    // Wait for the (auto demo) login so the request carries a token.
+    if (user) fetchGrocery();
+  }, [user]);
 
   const handleToggleComplete = async (id: string, currentStatus: boolean) => {
     try {

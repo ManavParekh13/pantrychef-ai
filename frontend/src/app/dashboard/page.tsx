@@ -74,7 +74,8 @@ export default function DashboardPage() {
       }
     };
 
-    fetchDashboardData();
+    // Wait for the (auto demo) login so the requests carry a token.
+    if (user) fetchDashboardData();
   }, [user]);
 
   const expiringItems = pantryItems.filter((i) => i.status === 'Expiring Soon');

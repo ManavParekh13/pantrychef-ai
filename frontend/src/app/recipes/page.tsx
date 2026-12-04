@@ -15,11 +15,13 @@ import {
   Plus
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { RecipeCard } from '../../components/recipes/RecipeCard';
 import { RecommendationResult } from '../../types';
 import { Button } from '../../components/ui/Button';
 
 export default function RecipesPage() {
+  const { user } = useAuth();
   const [recommendations, setRecommendations] = useState<RecommendationResult[]>([]);
   const [activeTier, setActiveTier] = useState<'All' | 'HIGH_MATCH' | 'PARTIAL_MATCH' | 'CREATIVE_FALLBACK'>('All');
   const [search, setSearch] = useState('');
@@ -48,8 +50,9 @@ export default function RecipesPage() {
   };
 
   useEffect(() => {
-    fetchRecommendations();
-  }, []);
+    // Wait for the (auto demo) login so the request carries a token.
+    if (user) fetchRecommendations();
+  }, [user]);
 
   const handleSynthesizeAIRecipe = async () => {
     setIsGeneratingAI(true);

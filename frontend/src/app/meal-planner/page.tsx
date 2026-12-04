@@ -14,6 +14,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { MealPlanItem, Recipe } from '../../types';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -22,6 +23,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner'];
 
 export default function MealPlannerPage() {
+  const { user } = useAuth();
   const [plans, setPlans] = useState<MealPlanItem[]>([]);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -51,8 +53,9 @@ export default function MealPlannerPage() {
   };
 
   useEffect(() => {
-    fetchMealPlansAndRecipes();
-  }, []);
+    // Wait for the (auto demo) login so the request carries a token.
+    if (user) fetchMealPlansAndRecipes();
+  }, [user]);
 
   const handleGenerateWeek = async () => {
     setIsGenerating(true);

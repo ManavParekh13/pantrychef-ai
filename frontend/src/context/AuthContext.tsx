@@ -73,10 +73,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await api.post('/auth/login', { email, password });
       const { token: receivedToken, user: receivedUser } = res.data;
-      setToken(receivedToken);
-      setUser(receivedUser);
+      // Store the token before publishing the user: effects keyed on `user`
+      // fire immediately and the API client reads the token from storage.
       localStorage.setItem('pantrychef_token', receivedToken);
       localStorage.setItem('pantrychef_user', JSON.stringify(receivedUser));
+      setToken(receivedToken);
+      setUser(receivedUser);
       await fetchUserProfile(receivedToken);
     } finally {
       setIsLoading(false);
@@ -88,10 +90,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await api.post('/auth/demo-login');
       const { token: receivedToken, user: receivedUser } = res.data;
-      setToken(receivedToken);
-      setUser(receivedUser);
+      // Store the token before publishing the user: effects keyed on `user`
+      // fire immediately and the API client reads the token from storage.
       localStorage.setItem('pantrychef_token', receivedToken);
       localStorage.setItem('pantrychef_user', JSON.stringify(receivedUser));
+      setToken(receivedToken);
+      setUser(receivedUser);
       await fetchUserProfile(receivedToken);
     } catch (e) {
       // No fake offline session: the user stays logged out and the login page shows.
@@ -106,10 +110,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await api.post('/auth/register', { name, email, password });
       const { token: receivedToken, user: receivedUser } = res.data;
-      setToken(receivedToken);
-      setUser(receivedUser);
+      // Store the token before publishing the user: effects keyed on `user`
+      // fire immediately and the API client reads the token from storage.
       localStorage.setItem('pantrychef_token', receivedToken);
       localStorage.setItem('pantrychef_user', JSON.stringify(receivedUser));
+      setToken(receivedToken);
+      setUser(receivedUser);
       await fetchUserProfile(receivedToken);
     } finally {
       setIsLoading(false);

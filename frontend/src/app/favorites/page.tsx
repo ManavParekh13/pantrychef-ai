@@ -4,10 +4,12 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Heart, Search, Clock, Flame, ArrowRight, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { Recipe } from '../../types';
 import { Button } from '../../components/ui/Button';
 
 export default function FavoritesPage() {
+  const { user } = useAuth();
   const [favorites, setFavorites] = useState<Recipe[]>([]);
   const [search, setSearch] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -25,8 +27,9 @@ export default function FavoritesPage() {
   };
 
   useEffect(() => {
-    fetchFavorites();
-  }, []);
+    // Wait for the (auto demo) login so the request carries a token.
+    if (user) fetchFavorites();
+  }, [user]);
 
   const handleRemoveFavorite = async (recipeId: string) => {
     try {
