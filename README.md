@@ -3,8 +3,8 @@
 [![CI](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/ci.yml)
 [![Uptime](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/uptime.yml/badge.svg)](https://github.com/ManavParekh13/pantrychef-ai/actions/workflows/uptime.yml)
 
-> **Live demo:** not deployed yet. Deployment steps are in [DEPLOYMENT.md](DEPLOYMENT.md); the link goes here after the first deploy.
-> The API runs on Vercel serverless functions, so the first request after a quiet period can take a few seconds (cold start).
+> **Live demo: <https://pantrychef-ai-pink.vercel.app>** (opens straight into a shared demo account) · API health: <https://pantrychef-ai-api.vercel.app/api/health>
+> The API runs on Vercel serverless functions, so the first request after a quiet period can take a few seconds (cold start). AI recipe generation and photo scans call Gemini and take about 20–25 seconds.
 
 PantryChef AI turns what is already in your pantry into ranked, explainable recipe suggestions, prioritising ingredients that are about to expire, while respecting diet, allergies, budget, time and skill. Express + TypeScript + PostgreSQL (Prisma) API, Next.js frontend, Google Gemini for recipe generation and pantry photo scanning.
 
@@ -84,7 +84,7 @@ What is real today, and what is not, so you know exactly what you are looking at
 | Pantry image scan | ✅ real (with key) | Photo (JPEG/PNG/WebP, ≤ 4 MB, type checked from file bytes) goes to Gemini vision; detected items come back with a confidence score and the user ticks which ones to add. Without a key the endpoint returns 503: it never invents results |
 | YouTube tutorials | 🟡 partial | Live search with `YOUTUBE_API_KEY`; otherwise a curated fallback list |
 | Production hardening | ✅ real | `/api/health` + `/health` do a DB round trip (503 if down); CORS allows only `FRONTEND_URL`; `JWT_SECRET` is required in production; no auth-bypass header; per-IP rate limits on auth, scan and generation |
-| Deployment | 🟡 ready, not live yet | Vercel (API functions + frontend) + Neon, steps in [DEPLOYMENT.md](DEPLOYMENT.md). The live link goes here after the first deploy |
+| Deployment | ✅ live | Frontend and API on Vercel, Postgres on Neon (see [DEPLOYMENT.md](DEPLOYMENT.md)). Smoke-tested live: sign-up, pantry, recommendations, Gemini recipe, photo scan. Daily uptime check until 2027-01-09 |
 | Redis | ❌ not built | Nothing needed it, so it was removed from `docker-compose.yml` |
 | Tests | ✅ real | `node:test` + supertest (76 tests). Gemini is mocked at its single boundary (`geminiClient.generateJson`), so CI makes no network calls. CI runs the suite against the memory store and a Postgres service container |
 | OpenAI provider | ❌ removed | It was never wired with a full schema; Gemini is the only model provider |

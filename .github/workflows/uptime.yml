@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
 
 env:
-  # Deploy date + 35 days. Move it if the first deploy happens later.
-  CHECK_UNTIL: '2027-01-07'
+  # Deploy date (2026-12-05) + 35 days.
+  CHECK_UNTIL: '2027-01-09'
 
 jobs:
   check:
