@@ -80,7 +80,7 @@ What is real today, and what is not, so you know exactly what you are looking at
 | JWT auth (register / login) | ✅ real | bcrypt hashes; 1-click demo login issues a token for the shared demo account |
 | Kitchen impact metrics | ✅ real | Computed only from your own cook log and pantry; new accounts start at zero |
 | Weekly meal plan generator | 🟡 partial | Rotates through your recipes; not model-generated |
-| AI recipe generation | ✅ real (with key) | Google Gemini (`gemini-3.8-flash` by default), 20 s timeout, JSON output validated with zod and by the allergen/diet safety checker. On any failure it falls back to a rule-based template, and the UI labels that recipe **"Fallback: rule-based"** |
+| AI recipe generation | ✅ real (with key) | Google Gemini (`gemini-3.5-flash`, falling back to `gemini-3.5-flash-lite` when overloaded), 20 s timeout per model, JSON output validated with zod and by the allergen/diet safety checker. On any failure it falls back to a rule-based template, and the UI labels that recipe **"Fallback: rule-based"** |
 | Pantry image scan | ✅ real (with key) | Photo (JPEG/PNG/WebP, ≤ 4 MB, type checked from file bytes) goes to Gemini vision; detected items come back with a confidence score and the user ticks which ones to add. Without a key the endpoint returns 503: it never invents results |
 | YouTube tutorials | 🟡 partial | Live search with `YOUTUBE_API_KEY`; otherwise a curated fallback list |
 | Production hardening | ✅ real | `/api/health` + `/health` do a DB round trip (503 if down); CORS allows only `FRONTEND_URL`; `JWT_SECRET` is required in production; no auth-bypass header; per-IP rate limits on auth, scan and generation |

@@ -36,7 +36,7 @@ Recommendation: **Vercel**. Your other projects already draw on Render's shared 
 
 1. <https://vercel.com/new> → **Import** the GitHub repo `pantrychef-ai`.
 2. **Project name**: `pantrychef-ai-api`. **Root Directory**: `backend`. Framework preset: **Other**. Leave build settings as they are (`backend/vercel.json` sets the build command to `npm run vercel-build`, which runs `prisma generate`, `prisma migrate deploy` and `tsc`).
-3. **Environment Variables** (Production):
+3. **Environment Variables** (Production). Shortcut: `backend/.env` on your machine already holds all of these; use **Import .env** in this screen, then fix `FRONTEND_URL` in step 5.
 
    | Name | Value |
    |---|---|
@@ -49,6 +49,7 @@ Recommendation: **Vercel**. Your other projects already draw on Render's shared 
    | `GEMINI_API_KEY` | key from step 2 |
    | `YOUTUBE_API_KEY` | optional |
    | `ENABLE_DEMO_LOGIN` | `true` (set `false` to turn off the 1-click demo) |
+   | `GEMINI_MODEL` | optional; default `gemini-3.5-flash,gemini-3.5-flash-lite` (tried in order when a model is overloaded) |
 
 4. **Deploy**. When it finishes, open `https://<your-api>.vercel.app/api/health`. Expect
    `{"status":"ok","db":"ok","version":"1.0.0+<sha>","store":"postgres","ai":{"configured":true,...}}`.
